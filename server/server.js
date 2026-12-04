@@ -21,17 +21,37 @@ import { notFound, errorHandler } from './middleware/errorMiddleware.js';
 
 const app = express();
 
-const corsOrigins = process.env.CORS_ORIGIN
-  ?.split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const parseCorsOrigins = (value) => {
+  const entries = value?.split(',').map((origin) => origin.trim()).filter(Boolean);
+  const origins = entries?.length ? entries : ['http://localhost:5173'];
+  return [...new Set(origins.map((entry) => {
+    let parsed;
+    try {
+      parsed = new URL(entry);
+    } catch {
+      throw new Error(`Invalid CORS_ORIGIN entry: ${entry}`);
+    }
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) {
+      throw new Error(`CORS_ORIGIN entries must be exact http(s) origins without paths: ${entry}`);
+    }
+    return parsed.origin;
+  }))];
+};
 
-app.use(
-  cors({
-    origin: corsOrigins?.length ? corsOrigins : true,
-    credentials: true,
-  })
-);
+const corsOrigins = parseCorsOrigins(process.env.CORS_ORIGIN);
+const isAllowedOrigin = (origin, callback) => {
+  // Permit non-browser clients that do not send an Origin header.
+  callback(null, !origin || corsOrigins.includes(origin));
+};
+const corsOptions = {
+  origin: isAllowedOrigin,
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  optionsSuccessStatus: 204,
+};
+
+app.use(cors(corsOptions));
 app.use(express.json());
 
 app.get('/api/health', (_req, res) => {
@@ -56,7 +76,7 @@ app.use(errorHandler);
 const PORT = process.env.PORT || 5000;
 const server = http.createServer(app);
 
-initSocketIO(server, { corsOrigins });
+initSocketIO(server, { corsOptions });
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {

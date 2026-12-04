@@ -53,9 +53,9 @@ export const getOnlineUserIds = () => [...online.keys()];
 /**
  * Attach Socket.IO to the existing HTTP server.
  */
-export const initSocketIO = (httpServer, { corsOrigins } = {}) => {
+export const initSocketIO = (httpServer, { corsOptions } = {}) => {
   const io = new Server(httpServer, {
-    cors: { origin: corsOrigins?.length ? corsOrigins : true, credentials: true },
+    cors: corsOptions ?? { origin: false },
     maxHttpBufferSize: 1e6,
   });
 

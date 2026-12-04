@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
+import { API_URL } from './api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { getAuthUser } from '../utils/auth.js';
 
-export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 const SOCKET_URL = API_URL;
 
 /**
@@ -29,7 +29,11 @@ export function SocketProvider({ children }) {
       return undefined;
     }
 
-    const socket = io(SOCKET_URL, { auth: { token }, transports: ['websocket', 'polling'] });
+    const socket = io(SOCKET_URL, {
+      auth: { token },
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+    });
     socketRef.current = socket;
 
     socket.on('connect', () => {

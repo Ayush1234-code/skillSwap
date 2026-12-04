@@ -5,18 +5,41 @@ let transporter;
 const getSmtpSettings = () => ({
   host: process.env.SMTP_HOST,
   port: Number(process.env.SMTP_PORT || 587),
-  secure: process.env.SMTP_SECURE === 'true',
+  secure: process.env.SMTP_SECURE
+    ? process.env.SMTP_SECURE.trim().toLowerCase() === 'true'
+    : Number(process.env.SMTP_PORT || 587) === 465,
   user: process.env.SMTP_USER,
   pass: process.env.SMTP_PASS,
   from: process.env.EMAIL_FROM,
+  connectionTimeout: Number(process.env.SMTP_CONNECTION_TIMEOUT_MS || 15_000),
+  greetingTimeout: Number(process.env.SMTP_GREETING_TIMEOUT_MS || 15_000),
+  socketTimeout: Number(process.env.SMTP_SOCKET_TIMEOUT_MS || 30_000),
 });
 
 const getTransporter = () => {
   const settings = getSmtpSettings();
-  const missing = ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'EMAIL_FROM'].filter((key) => !process.env[key]);
+  const missing = ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'EMAIL_FROM'].filter((key) => !process.env[key]?.trim());
   if (missing.length) {
     const error = new Error(`Missing SMTP configuration: ${missing.join(', ')}.`);
     error.code = 'SMTP_CONFIG_MISSING';
+    throw error;
+  }
+
+  if (!Number.isInteger(settings.port) || settings.port < 1 || settings.port > 65535) {
+    const error = new Error('SMTP_PORT must be a valid port number (465 or 587 for Gmail).');
+    error.code = 'SMTP_CONFIG_INVALID';
+    throw error;
+  }
+
+  if (process.env.SMTP_SECURE && !['true', 'false'].includes(process.env.SMTP_SECURE.trim().toLowerCase())) {
+    const error = new Error('SMTP_SECURE must be true or false. Use true with port 465 and false with port 587.');
+    error.code = 'SMTP_CONFIG_INVALID';
+    throw error;
+  }
+
+  if (![settings.connectionTimeout, settings.greetingTimeout, settings.socketTimeout].every((timeout) => Number.isFinite(timeout) && timeout > 0)) {
+    const error = new Error('SMTP timeout settings must be positive numbers of milliseconds.');
+    error.code = 'SMTP_CONFIG_INVALID';
     throw error;
   }
 
@@ -26,9 +49,9 @@ const getTransporter = () => {
       port: settings.port,
       secure: settings.secure,
       auth: { user: settings.user, pass: settings.pass },
-      connectionTimeout: 10_000,
-      greetingTimeout: 10_000,
-      socketTimeout: 30_000,
+      connectionTimeout: settings.connectionTimeout,
+      greetingTimeout: settings.greetingTimeout,
+      socketTimeout: settings.socketTimeout,
     });
   }
   return { transporter, settings };
@@ -43,7 +66,15 @@ const safeSmtpError = (error, extraSecrets = []) => {
     .replace(/\bBearer\s+\S+/gi, 'Bearer [redacted]');
   const code = error?.code ? ` [${String(error.code).replace(/[^a-z\d_-]/gi, '')}]` : '';
   const responseCode = Number.isInteger(error?.responseCode) ? ` (SMTP ${error.responseCode})` : '';
-  return `${message}${code}${responseCode}`;
+  let hint = '';
+  if (error?.code === 'ETIMEDOUT' || error?.code === 'ESOCKET') {
+    hint = ' Check the SMTP host/port/TLS settings and whether the hosting provider allows outbound SMTP connections.';
+  } else if (error?.code === 'ECONNECTION' || error?.code === 'ECONNREFUSED' || error?.code === 'ENOTFOUND') {
+    hint = ' Check the SMTP hostname, port, DNS resolution, and outbound network access.';
+  } else if (error?.responseCode === 535 || error?.responseCode === 534) {
+    hint = ' The SMTP server rejected authentication; verify the account and Gmail App Password.';
+  }
+  return `${message}${code}${responseCode}.${hint}`;
 };
 
 export const verifySmtpConnection = async () => {

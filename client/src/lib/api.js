@@ -1,6 +1,10 @@
 import { getAuthToken } from '../utils/auth.js';
 
-export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+const DEFAULT_API_URL = import.meta.env.PROD
+  ? 'https://skillswap-2-y48w.onrender.com'
+  : 'http://localhost:5000';
+
+export const API_URL = (import.meta.env.VITE_API_URL || DEFAULT_API_URL).replace(/\/+$/, '');
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -10,14 +14,15 @@ export class ApiError extends Error {
   }
 }
 
-export async function request(path, options = {}) {
+export async function requestJson(path, options = {}) {
   const token = getAuthToken();
   const res = await fetch(`${API_URL}${path}`, {
     ...options,
+    credentials: 'omit',
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers ?? {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   });
 
@@ -25,6 +30,11 @@ export async function request(path, options = {}) {
   if (!res.ok) {
     throw new ApiError(json.message || `Request failed (${res.status})`, res.status);
   }
+  return json;
+}
+
+export async function request(path, options = {}) {
+  const json = await requestJson(path, options);
   return json.data;
 }
 

@@ -202,7 +202,7 @@ Copy `server/.env.example` to `server/.env`. Use private values in local/deploym
 | `MONGO_DNS_SERVERS` | No | Comma-separated DNS servers for retrying a refused MongoDB SRV lookup; defaults to public resolver addresses in code. |
 | `JWT_SECRET` | Yes | Long random signing secret, e.g. `replace-with-a-long-random-secret`. |
 | `JWT_EXPIRES_IN` | No | JWT lifetime; default `7d`. |
-| `CORS_ORIGIN` | Recommended | Comma-separated allowed frontend origins, e.g. `http://localhost:5173`. If omitted, CORS allows any origin. |
+| `CORS_ORIGIN` | Recommended | Comma-separated exact frontend origins, e.g. `http://localhost:5173,https://your-project.vercel.app`. If omitted, only local development is allowed. |
 | `FRONTEND_URL` | No | Frontend base URL used in password reset links; defaults to `http://localhost:5173`. |
 | `SMTP_HOST` | For password reset email | SMTP hostname, e.g. `smtp.example.com`. |
 | `SMTP_PORT` | No | SMTP port; default `587`. |
@@ -290,12 +290,12 @@ Socket.IO connects to the same host as the API and requires the JWT in the hands
 
 ## Deployment
 
-No `vercel.json`, `render.yaml`, or deployment workflow is present in the repository, so deployment is not preconfigured. The client and server can be deployed separately:
+The client includes `client/vercel.json` for React Router SPA rewrites. Deploy the client and API separately:
 
-- **Vercel (frontend):** Import the repository, set the project root to `client`, use `npm install` and `npm run build`, and set the output directory to `dist`. Configure `VITE_API_URL` with the public backend origin.
-- **Render (backend):** Create a Node web service with root directory `server`, build command `npm install`, and start command `npm start`. Configure the server variables above, including `MONGO_URI`, `JWT_SECRET`, `CORS_ORIGIN` (the deployed frontend origin), and `FRONTEND_URL`. Add OpenAI, SMTP, and Google Calendar settings only for the associated features.
+- **Vercel (frontend):** Import the repository, set the project root to `client`, use `npm install` and `npm run build`, and set the output directory to `dist`. Set `VITE_API_URL=https://skillswap-2-y48w.onrender.com` in Production and Preview environments. For local development, copy `client/.env.example` to `client/.env.local`.
+**Render (backend):** Use the existing service at `https://skillswap-2-y48w.onrender.com` with root directory `server`, build command `npm install`, and production start command `npm start`. Set `NODE_ENV=production`, `CORS_ORIGIN=http://localhost:5173,https://your-project.vercel.app`, and `FRONTEND_URL=https://your-project.vercel.app`; replace the example Vercel origin with the actual deployed domain. Keep `MONGO_URI`, `JWT_SECRET`, and any OpenAI, SMTP, and Google Calendar credentials in Render's environment settings. Do not set `CORS_ORIGIN` to `*`.
 
-The backend requires a reachable MongoDB instance. Keep secrets in deployment environment settings, and ensure the deployed frontend origin is allowed by `CORS_ORIGIN`.
+The backend requires a reachable MongoDB instance. The API and Socket.IO server share the same CORS origin allowlist. Vercel preview deployments on a different origin must be explicitly included in `CORS_ORIGIN` if they need access.
 
 ## Screenshots
 
