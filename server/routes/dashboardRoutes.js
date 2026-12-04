@@ -1,0 +1,12 @@
+import { Router } from 'express';
+import { protect } from '../middleware/authMiddleware.js';
+import { getDashboardHandler, getDashboardShellHandler } from '../controllers/dashboardController.js';
+
+const router = Router();
+
+router.use(protect);
+
+router.get('/', getDashboardHandler);
+router.get('/shell', getDashboardShellHandler);
+
+export default router;
