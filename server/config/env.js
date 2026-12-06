@@ -11,6 +11,9 @@ const parseHttpUrl = (value, key, { originOnly = false } = {}) => {
   if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) {
     throw new Error(`${key} must be a valid absolute HTTP(S) URL.`);
   }
+  if (parsed.hostname.includes('*')) {
+    throw new Error(`${key} entries must be exact origins; wildcard hosts are not allowed.`);
+  }
   if (isProduction && ['localhost', '127.0.0.1', '::1'].includes(parsed.hostname)) {
     throw new Error(`${key} cannot use localhost in production.`);
   }
@@ -23,10 +26,18 @@ const parseHttpUrl = (value, key, { originOnly = false } = {}) => {
 const parseCorsOrigins = (value) => {
   const entries = value?.split(',').map((origin) => origin.trim()).filter(Boolean) ?? [];
   if (!entries.length && isProduction) {
-    console.warn('[config] CORS_ORIGIN is empty; browser origins are not allowed in production.');
+    throw new Error(
+      'CORS_ORIGIN is required in production. Set it to one or more comma-separated deployed frontend HTTPS origins (for example, your Vercel domain).'
+    );
   }
   const origins = entries.length ? entries : (isProduction ? [] : ['http://localhost:5173']);
-  return [...new Set(origins.map((entry) => parseHttpUrl(entry, 'CORS_ORIGIN', { originOnly: true })))];
+  return [...new Set(origins.map((entry) => {
+    const origin = parseHttpUrl(entry, 'CORS_ORIGIN', { originOnly: true });
+    if (isProduction && !origin.startsWith('https://')) {
+      throw new Error('Every production CORS_ORIGIN entry must use HTTPS. Remove localhost and HTTP origins.');
+    }
+    return origin;
+  }))];
 };
 
 export const config = Object.freeze({
