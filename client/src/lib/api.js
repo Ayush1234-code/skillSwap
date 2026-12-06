@@ -1,10 +1,5 @@
 import { getAuthToken } from '../utils/auth.js';
-
-const DEFAULT_API_URL = import.meta.env.PROD
-  ? 'https://skillswap-2-y48w.onrender.com'
-  : 'http://localhost:5000';
-
-export const API_URL = (import.meta.env.VITE_API_URL || DEFAULT_API_URL).replace(/\/+$/, '');
+import { API_URL, assertApiConfigured } from './config.js';
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -15,6 +10,7 @@ export class ApiError extends Error {
 }
 
 export async function requestJson(path, options = {}) {
+  assertApiConfigured();
   const token = getAuthToken();
   const res = await fetch(`${API_URL}${path}`, {
     ...options,

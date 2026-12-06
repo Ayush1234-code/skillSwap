@@ -1,4 +1,5 @@
 import { google } from 'googleapis';
+import { config } from '../config/env.js';
 
 const TIME_ZONE = 'Asia/Kolkata';
 let calendarClient;
@@ -12,7 +13,7 @@ const safeCalendarError = (error) => {
 };
 
 const getCalendarClient = () => {
-  const required = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REFRESH_TOKEN'];
+  const required = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REFRESH_TOKEN', 'GOOGLE_REDIRECT_URI'];
   const missing = required.filter((key) => !process.env[key]);
   if (missing.length) throw new Error(`Missing Google Calendar configuration: ${missing.join(', ')}.`);
 
@@ -20,7 +21,7 @@ const getCalendarClient = () => {
     const oauth = new google.auth.OAuth2(
       process.env.GOOGLE_CLIENT_ID,
       process.env.GOOGLE_CLIENT_SECRET,
-      process.env.GOOGLE_REDIRECT_URI || undefined
+      config.googleRedirectUri
     );
     oauth.setCredentials({ refresh_token: process.env.GOOGLE_REFRESH_TOKEN });
     calendarClient = google.calendar({

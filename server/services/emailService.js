@@ -96,6 +96,13 @@ const escapeHtml = (value = '') =>
     "'": '&#39;',
   })[char]);
 
+const requireAcceptedDelivery = (info) => {
+  if (!info?.accepted?.length || info.rejected?.length) {
+    throw new Error('SMTP provider did not accept the recipient.');
+  }
+  return info;
+};
+
 export const sendPasswordResetEmail = async ({ to, name, resetUrl, token }) => {
   const { transporter: mailer, settings } = getTransporter();
   const greeting = escapeHtml(name || 'there');
@@ -104,13 +111,14 @@ export const sendPasswordResetEmail = async ({ to, name, resetUrl, token }) => {
   const html = `<!doctype html><html><body style="margin:0;background:#f4f6ff;font-family:Arial,sans-serif;color:#172033"><div style="max-width:600px;margin:36px auto;padding:0 16px"><div style="overflow:hidden;border:1px solid #e4e8f2;border-radius:20px;background:#fff;box-shadow:0 16px 48px rgba(31,41,89,.10)"><div style="padding:28px 32px;background:linear-gradient(120deg,#4f46e5,#06b6d4);color:#fff"><div style="font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase">SkillSwap AI</div><h1 style="margin:16px 0 0;font-size:26px">Reset your password</h1></div><div style="padding:32px"><p style="margin:0 0 16px;font-size:16px">Hi ${greeting},</p><p style="margin:0 0 24px;color:#536078;line-height:1.7">We received a request to reset your SkillSwap AI password. Choose a new password using the button below. This link expires in <strong>15 minutes</strong>.</p><p style="margin:0 0 24px"><a href="${safeUrl}" style="display:inline-block;padding:14px 22px;border-radius:12px;background:#4f46e5;color:#fff;text-decoration:none;font-weight:700">Reset Password</a></p><p style="margin:0;color:#68738a;font-size:13px;line-height:1.6">If you did not request a password reset, you can safely ignore this email. Your password will not change.</p></div></div><p style="margin:18px 0 0;text-align:center;color:#8b95a8;font-size:12px">Learn Anything. Teach Everything.</p></div></body></html>`;
 
   try {
-    return await mailer.sendMail({
+    const info = await mailer.sendMail({
       from: settings.from,
       to,
       subject: 'Reset your SkillSwap AI password',
       text,
       html,
     });
+    return requireAcceptedDelivery(info);
   } catch (error) {
     throw new Error(safeSmtpError(error, [token, resetUrl]));
   }
@@ -143,13 +151,14 @@ export const sendSessionMeetingEmail = async ({ to, name, partnerName, skill, st
   const text = `Hi ${name || 'there'},\n\nYour SkillSwap AI session with ${partnerName || 'your learning partner'} is confirmed.\nSkill: ${skill}\nTime: ${time}\nDuration: ${durationMinutes} minutes\n\n${joinText}\n`;
   const html = `<!doctype html><html><body style="margin:0;background:#f4f6ff;font-family:Arial,sans-serif;color:#172033"><div style="max-width:600px;margin:36px auto;padding:0 16px"><div style="overflow:hidden;border:1px solid #e4e8f2;border-radius:20px;background:#fff;box-shadow:0 16px 48px rgba(31,41,89,.10)"><div style="padding:28px 32px;background:linear-gradient(120deg,#4f46e5,#06b6d4);color:#fff"><div style="font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase">SkillSwap AI</div><h1 style="margin:16px 0 0;font-size:26px">Your session is confirmed</h1></div><div style="padding:32px"><p>Hi ${safeName},</p><p style="color:#536078;line-height:1.7">Your session with <strong>${safePartner}</strong> is on the calendar.</p><div style="border-radius:14px;background:#f4f6ff;padding:18px;line-height:1.8"><strong>${safeSkill}</strong><br/>${escapeHtml(time)}<br/>${durationMinutes} minutes</div>${joinHtml}</div></div></div></body></html>`;
   try {
-    return await mailer.sendMail({
+    const info = await mailer.sendMail({
       from: settings.from,
       to,
       subject: `Your SkillSwap AI ${skill} session is confirmed`,
       text,
       html,
     });
+    return requireAcceptedDelivery(info);
   } catch (error) {
     throw new Error(safeSmtpError(error, [meetUrl]));
   }
@@ -161,13 +170,14 @@ export const sendSessionCancellationEmail = async ({ to, name, skill, startsAt }
   const safeSkill = escapeHtml(skill || 'your session');
   const time = formatKolkataTime(startsAt);
   try {
-    return await mailer.sendMail({
+    const info = await mailer.sendMail({
       from: settings.from,
       to,
       subject: 'Your SkillSwap AI session was cancelled',
       text: `Hi ${name || 'there'},\n\nYour ${skill} session scheduled for ${time} was cancelled.`,
       html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:32px auto;padding:28px;border:1px solid #e4e8f2;border-radius:18px;color:#172033"><p style="font-weight:700;color:#4f46e5">SkillSwap AI</p><h1 style="font-size:23px">Session cancelled</h1><p>Hi ${safeName}, your <strong>${safeSkill}</strong> session scheduled for ${escapeHtml(time)} was cancelled.</p></div>`,
     });
+    return requireAcceptedDelivery(info);
   } catch (error) {
     throw new Error(safeSmtpError(error));
   }

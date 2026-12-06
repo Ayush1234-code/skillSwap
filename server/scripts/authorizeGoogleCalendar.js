@@ -3,9 +3,14 @@ import http from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { google } from 'googleapis';
+import { config } from '../config/env.js';
 
 const CALLBACK_PATH = '/oauth2callback';
-const REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI || 'http://localhost:53682/oauth2callback';
+const REDIRECT_URI = config.googleRedirectUri || (!config.isProduction ? 'http://localhost:53682/oauth2callback' : '');
+if (!REDIRECT_URI) {
+  console.error('Set GOOGLE_REDIRECT_URI to the exact URI registered in Google Cloud Console.');
+  process.exit(1);
+}
 const PORT = Number(new URL(REDIRECT_URI).port || 53682);
 const CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;

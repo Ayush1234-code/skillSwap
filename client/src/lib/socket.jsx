@@ -1,10 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import { API_URL } from './api.js';
+import { SOCKET_URL } from './config.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { getAuthUser } from '../utils/auth.js';
-
-const SOCKET_URL = API_URL;
 
 /**
  * Socket.IO bindings. One socket shared app-wide.
@@ -26,6 +24,11 @@ export function SocketProvider({ children }) {
     if (!token) {
       setConnected(false);
       setOnlineUsers(new Set());
+      return undefined;
+    }
+
+    if (!SOCKET_URL) {
+      console.error('[config] Socket.IO is unavailable because VITE_API_URL is not configured.');
       return undefined;
     }
 

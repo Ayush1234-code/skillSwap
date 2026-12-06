@@ -91,7 +91,7 @@ flowchart LR
     Services --> Calendar[Google Calendar API\noptional Meet creation]
 ```
 
-The Vite frontend calls the Express API at `VITE_API_URL` (defaults to `http://localhost:5000`). The API mounts feature routers under `/api`; protected HTTP requests use a Bearer JWT. Socket.IO shares the API HTTP server and authenticates its handshake with the same token. Mongoose persists user, session, message, notification, verification, and activity records. AI, email, and calendar integrations are server-side services and do not expose credentials to the browser.
+The Vite frontend calls the Express API using `VITE_API_URL` and connects Socket.IO using `VITE_SOCKET_URL` (which defaults to `VITE_API_URL`). Local development falls back to `http://localhost:5000`; production requires an explicit API URL. Protected HTTP requests and Socket.IO handshakes use a Bearer JWT. Mongoose persists user, session, message, notification, verification, and activity records. AI, email, and calendar integrations are server-side services and do not expose credentials to the browser.
 
 ## Database Design
 
@@ -167,7 +167,7 @@ npm install
 
 On macOS/Linux, replace `Copy-Item .env.example .env` with `cp .env.example .env`.
 
-The environment template is `server/.env.example`; the frontend has no checked-in `.env.example`. Its API URL is configured with `VITE_API_URL`.
+The environment templates are `server/.env.example` and `client/.env.example`. The frontend API URL is configured with `VITE_API_URL` and its optional socket origin with `VITE_SOCKET_URL`.
 
 ### Run locally
 
@@ -202,14 +202,18 @@ Copy `server/.env.example` to `server/.env`. Use private values in local/deploym
 | `MONGO_DNS_SERVERS` | No | Comma-separated DNS servers for retrying a refused MongoDB SRV lookup; defaults to public resolver addresses in code. |
 | `JWT_SECRET` | Yes | Long random signing secret, e.g. `replace-with-a-long-random-secret`. |
 | `JWT_EXPIRES_IN` | No | JWT lifetime; default `7d`. |
-| `CORS_ORIGIN` | Recommended | Comma-separated exact frontend origins, e.g. `http://localhost:5173,https://your-project.vercel.app`. If omitted, only local development is allowed. |
-| `FRONTEND_URL` | No | Frontend base URL used in password reset links; defaults to `http://localhost:5173`. |
-| `SMTP_HOST` | For password reset email | SMTP hostname, e.g. `smtp.example.com`. |
-| `SMTP_PORT` | No | SMTP port; default `587`. |
-| `SMTP_SECURE` | No | Set `true` for implicit TLS; otherwise `false`. |
-| `SMTP_USER` | For password reset email | SMTP account username placeholder. |
-| `SMTP_PASS` | For password reset email | SMTP password/app password placeholder. |
-| `EMAIL_FROM` | For password reset email | Sender address, e.g. `skillswap@example.com`. |
+| `CORS_ORIGIN` | Required in production | Comma-separated exact frontend origins, e.g. `https://your-project.vercel.app`; local development defaults to `http://localhost:5173`. |
+| `FRONTEND_URL` | Required for production email links | Frontend base URL used to build password-reset links. Local development defaults to `http://localhost:5173`. |
+| `BACKEND_URL` | Optional | Public backend origin for service logging and integrations that need the API's public URL. |
+| `SMTP_HOST` | Optional, required for email | SMTP hostname, e.g. `smtp.example.com`. |
+| `SMTP_PORT` | Optional | SMTP port; defaults to `587`. |
+| `SMTP_SECURE` | Optional | Set `true` for implicit TLS; otherwise `false`. |
+| `SMTP_USER` | Optional, required for email | SMTP account username placeholder. |
+| `SMTP_PASS` | Optional, required for email | SMTP password/app password placeholder. |
+| `EMAIL_FROM` | Optional, required for email | Sender address, e.g. `skillswap@example.com`. |
+| `SMTP_CONNECTION_TIMEOUT_MS` | Optional | SMTP connection timeout; defaults to `15000`. |
+| `SMTP_GREETING_TIMEOUT_MS` | Optional | SMTP greeting timeout; defaults to `15000`. |
+| `SMTP_SOCKET_TIMEOUT_MS` | Optional | SMTP socket timeout; defaults to `30000`. |
 | `OPENAI_API_KEY` | For AI features | OpenAI key; leave unset to disable AI endpoints (they return 503). |
 | `OPENAI_MODEL` | No | Model name; default `gpt-4o-mini`. |
 | `OPENAI_MAX_TOKENS` | No | Completion token cap; default `1500`. |
@@ -219,10 +223,11 @@ Copy `server/.env.example` to `server/.env`. Use private values in local/deploym
 | `AI_RATE_LIMIT_WINDOW_MS` | No | AI rate-limit window; default `900000` ms. |
 | `GOOGLE_CLIENT_ID` | For Calendar/Meet | Google OAuth client ID placeholder. |
 | `GOOGLE_CLIENT_SECRET` | For Calendar/Meet | Google OAuth client secret placeholder. |
-| `GOOGLE_REDIRECT_URI` | For OAuth setup | Defaults to `http://localhost:53682/oauth2callback`. |
-| `GOOGLE_REFRESH_TOKEN` | For Calendar/Meet | Organizer account refresh token placeholder. |
+| `GOOGLE_REDIRECT_URI` | Required for Calendar/Meet | Exact OAuth redirect URI registered in Google Cloud Console. Local helper default is `http://localhost:53682/oauth2callback`; production must provide its configured URI. |
+| `GOOGLE_REFRESH_TOKEN` | For Calendar/Meet | Organizer account refresh token placeholder. Keep private. |
 | `GOOGLE_CALENDAR_ID` | No | Calendar ID; defaults to `primary`. |
-| `VITE_API_URL` | No | Frontend API origin; defaults to `http://localhost:5000`. Set in `client/.env.local` or frontend deployment environment. |
+| `VITE_API_URL` | Required in production | Backend API origin. Local development defaults to `http://localhost:5000`. Set in `client/.env.local` or Vercel. |
+| `VITE_SOCKET_URL` | No | Socket.IO origin; defaults to `VITE_API_URL`. |
 
 To authorize the Google Calendar organizer account, configure the Google variables and run from `server/`:
 
@@ -290,12 +295,14 @@ Socket.IO connects to the same host as the API and requires the JWT in the hands
 
 ## Deployment
 
-The client includes `client/vercel.json` for React Router SPA rewrites. Deploy the client and API separately:
+The client includes `client/vercel.json` for React Router SPA rewrites. Deploy the client and API separately. URLs below are values you obtain after deployment; do not copy example URLs from older deployments.
 
-- **Vercel (frontend):** Import the repository, set the project root to `client`, use `npm install` and `npm run build`, and set the output directory to `dist`. Set `VITE_API_URL=https://skillswap-2-y48w.onrender.com` in Production and Preview environments. For local development, copy `client/.env.example` to `client/.env.local`.
-**Render (backend):** Use the existing service at `https://skillswap-2-y48w.onrender.com` with root directory `server`, build command `npm install`, and production start command `npm start`. Set `NODE_ENV=production`, `CORS_ORIGIN=http://localhost:5173,https://your-project.vercel.app`, and `FRONTEND_URL=https://your-project.vercel.app`; replace the example Vercel origin with the actual deployed domain. Keep `MONGO_URI`, `JWT_SECRET`, and any OpenAI, SMTP, and Google Calendar credentials in Render's environment settings. Do not set `CORS_ORIGIN` to `*`.
+1. On Render, create a Web Service with root directory `server`, build command `npm install`, and start command `npm start`. Set `NODE_ENV=production`, `MONGO_URI`, a strong `JWT_SECRET`, `CORS_ORIGIN` to the exact Vercel frontend origin(s), and `FRONTEND_URL` to the frontend origin. Set `BACKEND_URL` to the new Render origin if desired. Add optional OpenAI, SMTP, and Google values only when configured.
+2. On Vercel, use project root `client`, install command `npm install`, build command `npm run build`, and output directory `dist`. Set `VITE_API_URL` to the new Render origin. Set `VITE_SOCKET_URL` only if Socket.IO uses a different origin; otherwise it follows `VITE_API_URL`. Redeploy after changing Vercel variables because Vite embeds them at build time.
+3. Restart/redeploy Render after changing its variables. Include each Vercel Preview origin in `CORS_ORIGIN` if preview builds need API access. Wildcard origins are not supported.
+4. Google Calendar uses a dedicated organizer refresh token and deterministic event IDs to avoid duplicate events. `GOOGLE_REDIRECT_URI` must exactly match a URI authorized in Google Cloud Console. If the callback URL changes, update the Google Console entry and the Render variable manually; changing Render variables does not update Google Console. The current authorization helper is intended for local token setup; the production Calendar API uses the stored refresh token. Calendar and Meet operations are best-effort and report failed/pending state without undoing bookings.
 
-The backend requires a reachable MongoDB instance. The API and Socket.IO server share the same CORS origin allowlist. Vercel preview deployments on a different origin must be explicitly included in `CORS_ORIGIN` if they need access.
+The backend requires a reachable MongoDB instance. SMTP and Google checks run asynchronously and do not delay HTTP startup. Password reset reports an unavailable response when SMTP is missing or rejects delivery. This repository does not currently send account email-verification links; its verification feature is skill assessment. Session notification email failures are logged and do not roll back session state.
 
 ## Screenshots
 

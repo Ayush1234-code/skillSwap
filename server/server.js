@@ -18,30 +18,16 @@ import { initSocketIO } from './config/socket.js';
 import { verifySmtpConnection } from './services/emailService.js';
 import { verifyGoogleCalendarConfiguration } from './services/googleCalendarService.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
+import { config } from './config/env.js';
 
 const app = express();
 
-const parseCorsOrigins = (value) => {
-  const entries = value?.split(',').map((origin) => origin.trim()).filter(Boolean);
-  const origins = entries?.length ? entries : ['http://localhost:5173'];
-  return [...new Set(origins.map((entry) => {
-    let parsed;
-    try {
-      parsed = new URL(entry);
-    } catch {
-      throw new Error(`Invalid CORS_ORIGIN entry: ${entry}`);
-    }
-    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) {
-      throw new Error(`CORS_ORIGIN entries must be exact http(s) origins without paths: ${entry}`);
-    }
-    return parsed.origin;
-  }))];
-};
-
-const corsOrigins = parseCorsOrigins(process.env.CORS_ORIGIN);
 const isAllowedOrigin = (origin, callback) => {
   // Permit non-browser clients that do not send an Origin header.
-  callback(null, !origin || corsOrigins.includes(origin));
+  if (!origin || config.corsOrigins.includes(origin)) return callback(null, true);
+  const error = new Error('Origin is not allowed by CORS_ORIGIN.');
+  error.statusCode = 403;
+  return callback(error);
 };
 const corsOptions = {
   origin: isAllowedOrigin,
@@ -73,7 +59,7 @@ app.use('/api/users', userRoutes);
 app.use(notFound);
 app.use(errorHandler);
 
-const PORT = process.env.PORT || 5000;
+const PORT = config.port;
 const server = http.createServer(app);
 
 initSocketIO(server, { corsOptions });
@@ -87,17 +73,31 @@ server.on('error', (err) => {
   throw err;
 });
 
-connectDB()
-  .then(() => {
-    verifySmtpConnection()
-      .then(() => console.log('[email] SMTP connection verified.'))
-      .catch((err) => console.error(`[email] SMTP verification failed: ${err.message}`));
-    verifyGoogleCalendarConfiguration()
-      .then(() => console.log('[calendar] Google Calendar OAuth verified.'))
-      .catch((err) => console.error(`[calendar] Google Calendar verification failed: ${err.message}`));
-    server.listen(PORT, () => console.log(`API server running on http://localhost:${PORT}`));
-  })
-  .catch((err) => {
-    console.error(`Failed to start server: ${err.message}`);
-    process.exit(1);
+const start = async () => {
+  try {
+    await connectDB();
+  } catch (err) {
+    console.error(`Failed to connect to MongoDB: ${err.message}`);
+    process.exitCode = 1;
+    return;
+  }
+
+  // Optional providers are checked without holding up HTTP startup.
+  void verifySmtpConnection()
+    .then(() => console.log('[email] SMTP connection verified.'))
+    .catch((err) => console.error(`[email] SMTP verification unavailable: ${err.message}`));
+  void verifyGoogleCalendarConfiguration()
+    .then(() => console.log('[calendar] Google Calendar OAuth verified.'))
+    .catch((err) => console.error(`[calendar] Google Calendar unavailable: ${err.message}`));
+
+  server.listen(PORT, () => {
+    console.log(config.backendUrl
+      ? `API server listening at ${config.backendUrl}`
+      : `API server listening on port ${PORT}`);
   });
+};
+
+void start().catch((err) => {
+  console.error(`Failed to start server: ${err.message}`);
+  process.exitCode = 1;
+});

@@ -5,6 +5,7 @@ import { rankMatches } from '../utils/matching.js';
 import { notifyUser } from '../services/notificationService.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { sendPasswordResetEmail, verifySmtpConnection } from '../services/emailService.js';
+import { requireFrontendUrl } from '../config/env.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -85,6 +86,13 @@ const login = asyncHandler(async (req, res) => {
 
 const requestPasswordReset = asyncHandler(async (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  let frontendUrl;
+  try {
+    frontendUrl = requireFrontendUrl();
+  } catch (error) {
+    console.error(`[config] Password reset links unavailable: ${error.message}`);
+    return res.status(503).json({ success: false, message: 'Password reset is not configured. Please contact support.' });
+  }
   const genericResponse = {
     success: true,
     message: 'Request received. If an account exists and email delivery is available, a reset link will arrive shortly.',
@@ -109,7 +117,6 @@ const requestPasswordReset = asyncHandler(async (req, res) => {
   user.passwordResetExpires = expiresAt;
   await user.save();
 
-  const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
   const resetUrl = `${frontendUrl}/reset-password/${rawToken}`;
   try {
     await sendPasswordResetEmail({ to: user.email, name: user.name, resetUrl, token: rawToken });
@@ -118,6 +125,7 @@ const requestPasswordReset = asyncHandler(async (req, res) => {
     user.passwordResetExpires = undefined;
     await user.save();
     console.error(`[email] Password reset email delivery failed: ${error.message}`);
+    return res.status(503).json({ success: false, message: 'Password reset email could not be sent. Please try again later.' });
   }
 
   return res.json(genericResponse);
